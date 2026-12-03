@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bluenviron/gortsplib/v4"
-	"github.com/bluenviron/gortsplib/v4/pkg/base"
+	"github.com/bluenviron/gortsplib/v5"
+	"github.com/bluenviron/gortsplib/v5/pkg/base"
 	"github.com/pion/rtp"
 )
 
@@ -188,11 +188,6 @@ func (s *RTSPService) OnDescribe(ctx *gortsplib.ServerHandlerOnDescribeCtx) (*ba
 	// Create new stream
 	log.Printf("Starting new RTSP proxy stream for %s (profile: %s)", deviceID, profileToken)
 
-	client := &gortsplib.Client{
-		// Increase timeout for slow cameras
-		ReadTimeout: 10 * time.Second,
-	}
-
 	// Get stream URI
 	onvifClient := s.app.getOnvifClient(device)
 	streamURI, err := onvifClient.GetStreamURI(profileToken)
@@ -211,8 +206,15 @@ func (s *RTSPService) OnDescribe(ctx *gortsplib.ServerHandlerOnDescribeCtx) (*ba
 		u.User = url.UserPassword(device.Username, device.Password)
 	}
 
+	client := &gortsplib.Client{
+		Scheme: u.Scheme,
+		Host:   u.Host,
+		// Increase timeout for slow cameras
+		ReadTimeout: 10 * time.Second,
+	}
+
 	// Connect to camera
-	err = client.Start(u.Scheme, u.Host)
+	err = client.Start()
 	if err != nil {
 		log.Printf("Failed to connect to camera: %v", err)
 		return &base.Response{StatusCode: base.StatusBadGateway}, nil, nil
@@ -235,7 +237,12 @@ func (s *RTSPService) OnDescribe(ctx *gortsplib.ServerHandlerOnDescribeCtx) (*ba
 	}
 
 	// Create server stream
-	serverStream := gortsplib.NewServerStream(s.server, desc)
+	serverStream := &gortsplib.ServerStream{Server: s.server, Desc: desc}
+	if err = serverStream.Initialize(); err != nil {
+		client.Close()
+		log.Printf("Failed to create server stream: %v", err)
+		return &base.Response{StatusCode: base.StatusInternalServerError}, nil, nil
+	}
 
 	// Forward packets
 	for _, media := range desc.Medias {

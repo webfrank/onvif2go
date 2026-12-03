@@ -21,7 +21,7 @@ The web interface provides a clean, intuitive layout with:
 
 ## Requirements
 
-- Go 1.21 or later
+- Go 1.26 or later
 - Network access to ONVIF-compatible cameras
 
 ## Installation
